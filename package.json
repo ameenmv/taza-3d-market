@@ -1,6 +1,13 @@
 {
   "name": "taza-3d-market",
-  "version": "1.0.0",
+  "version": "3.0.0",
+  "description": "Awwwards-caliber interactive 3D flagship supermarket built with Three.js, N8AO, real-time planar terrazzo reflections, selective HDR bloom, Blender GLB, and a bilingual editorial HUD.",
+  "license": "MIT",
+  "homepage": "https://taza-3d-market.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ameenmv/taza-3d-market.git"
+  },
   "private": true,
   "type": "module",
   "scripts": {
