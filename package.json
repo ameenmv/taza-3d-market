@@ -1,0 +1,38 @@
+{
+  "name": "taza-3d-market",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5271 --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5271 --host",
+    "assets:blender": "/snap/bin/blender --background --factory-startup --python-exit-code 1 --python pipeline/blender/build_all.py -- --out build/raw",
+    "assets:optimize": "node pipeline/optimize-glb.mjs",
+    "assets:validate": "bash -c 'for f in public/assets/models/*.glb; do pnpm exec gltf-transform validate \"$f\" || exit 1; done'",
+    "assets:build": "pnpm run assets:blender && pnpm run assets:optimize && pnpm run assets:validate"
+  },
+  "dependencies": {
+    "gsap": "^3.15.1",
+    "lucide-react": "^0.511.0",
+    "n8ao": "^2.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "meshoptimizer": "^0.24.0",
+    "sharp": "^0.34.2",
+    "typescript": "^5.8.3",
+    "vite": "^8.4.6"
+  }
+}

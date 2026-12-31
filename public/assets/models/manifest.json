@@ -1,0 +1,133 @@
+{
+  "generatedAt": "2026-12-30T22:57:49.996Z",
+  "totalBytes": 491392,
+  "models": {
+    "bakery_pack.glb": {
+      "rawKB": 63.6,
+      "compressedKB": 20.3,
+      "ratio": 0.32,
+      "meshes": 5,
+      "nodes": [
+        "Baguette",
+        "BriocheRoll",
+        "Croissant",
+        "SourdoughBoule",
+        "WickerBasket"
+      ]
+    },
+    "containers_archetypes.glb": {
+      "rawKB": 39.9,
+      "compressedKB": 16.1,
+      "ratio": 0.4,
+      "meshes": 4,
+      "nodes": [
+        "DetergentJug",
+        "GlassJar",
+        "GussetPouch",
+        "SqueezeBottle"
+      ]
+    },
+    "hero_extras.glb": {
+      "rawKB": 23.9,
+      "compressedKB": 10.8,
+      "ratio": 0.45,
+      "meshes": 5,
+      "nodes": [
+        "ChairBack",
+        "CheckoutChair",
+        "PinPost",
+        "PinTerminal",
+        "ProduceScale",
+        "",
+        ""
+      ]
+    },
+    "kraft_bags.glb": {
+      "rawKB": 42.1,
+      "compressedKB": 10.3,
+      "ratio": 0.24,
+      "meshes": 4,
+      "nodes": [
+        "KraftBag_Open_Handle0",
+        "KraftBag_Open_Handle1",
+        "KraftBag_Open",
+        "KraftBag_Packed_Handle0",
+        "KraftBag_Packed_Handle1",
+        "KraftBag_Packed",
+        "",
+        ""
+      ]
+    },
+    "meat_trays.glb": {
+      "rawKB": 27.8,
+      "compressedKB": 12.7,
+      "ratio": 0.46,
+      "meshes": 5,
+      "nodes": [
+        "ChickenFillets",
+        "ChickenTray",
+        "SausagePack",
+        "SteakMeat",
+        "SteakTray",
+        "",
+        ""
+      ]
+    },
+    "produce_pack.glb": {
+      "rawKB": 229.4,
+      "compressedKB": 64.3,
+      "ratio": 0.28,
+      "meshes": 11,
+      "nodes": [
+        "Apple",
+        "Avocado",
+        "BananaBunch",
+        "BellPepper",
+        "Broccoli",
+        "Lemon",
+        "MoundGreen",
+        "MoundOrange",
+        "MoundRed",
+        "Orange",
+        "Tomato"
+      ]
+    },
+    "rotisserie_chicken.glb": {
+      "rawKB": 33,
+      "compressedKB": 11.7,
+      "ratio": 0.35,
+      "meshes": 3,
+      "nodes": [
+        "ChickenTray",
+        "Dome_Lid",
+        "RoastChicken"
+      ]
+    },
+    "shopping_basket.glb": {
+      "rawKB": 72.1,
+      "compressedKB": 20.7,
+      "ratio": 0.29,
+      "meshes": 4,
+      "nodes": [
+        "BasketBody",
+        "BasketRim",
+        "Handle_Back",
+        "Handle_Front"
+      ]
+    },
+    "street_trees.glb": {
+      "rawKB": 1520.9,
+      "compressedKB": 313.1,
+      "ratio": 0.21,
+      "meshes": 4,
+      "nodes": [
+        "StreetTree_A_Canopy",
+        "StreetTree_A",
+        "StreetTree_B_Canopy",
+        "StreetTree_B",
+        "",
+        ""
+      ]
+    }
+  }
+}
