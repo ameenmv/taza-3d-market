@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { SECTION_BY_ID, type SectionId } from '../../data/blueprint';
+import { CHECKOUT_CONFIG, SECTION_BY_ID, STORE, WALK_COLLIDERS, type SectionId } from '../../data/blueprint';
 import type { LightingMood, QualityTier } from '../../store/useMarketStore';
 
 export interface FloorTextures {
   map: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
   normalMap: THREE.CanvasTexture;
+  lightMap: THREE.CanvasTexture;
 }
 
 /**
@@ -585,11 +586,110 @@ export class LightingRig {
       return tex;
     };
 
+    // 5. Cycles-Style 1024x1024 Baked Architectural GI + Soft Contact Shadow Floor LightMap (uv1, 0ms/frame!)
+    const lightMap = LightingRig.createStoreFloorLightMap();
+
     return {
       map: setupTex(aC, true),
       roughnessMap: setupTex(rC, false),
       normalMap: setupTex(nC, false),
+      lightMap,
     };
+  }
+
+  /**
+   * Cycles-style Baked Multi-Bounce Global Illumination + Soft Contact AO Floor LightMap (0.00 ms GPU cost!)
+   * - Warm 3000K golden radiance pools around Artisan Bakery ovens & Fresh Produce islands
+   * - Crisp 6200K icy cyan refrigerator light spilling across terrazzo in front of Dairy & Eggs
+   * - Dedicated 2900K architectural pendant pools centered on all 5 Checkout Lanes
+   * - Soft blurred contact occlusion shadows under every gondola, wall, counter, and produce island!
+   */
+  public static createStoreFloorLightMap(): THREE.CanvasTexture {
+    const size = 1024;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d')!;
+
+    const toX = (wx: number) => ((wx + STORE.halfW) / STORE.width) * size;
+    const toY = (wz: number) => ((wz + STORE.halfD) / STORE.depth) * size;
+
+    // Neutral warm architectural ambient ceiling bounce base
+    ctx.fillStyle = '#c4c0b8';
+    ctx.fillRect(0, 0, size, size);
+
+    // 1. Soft sunlit daylight entrance wash near south glass curtain wall (z = +8..+11)
+    const sunWash = ctx.createLinearGradient(0, toY(6.2), 0, toY(11.0));
+    sunWash.addColorStop(0, 'rgba(255, 246, 230, 0)');
+    sunWash.addColorStop(1, 'rgba(255, 248, 235, 0.34)');
+    ctx.fillStyle = sunWash;
+    ctx.fillRect(0, toY(6.0), size, size - toY(6.0));
+
+    // 2. Department temperature-contrasted GI bounce pools!
+    const addPool = (wx: number, wz: number, radiusM: number, rgbaInner: string) => {
+      const cx = toX(wx);
+      const cy = toY(wz);
+      const rPx = (radiusM / STORE.width) * size;
+      const g = ctx.createRadialGradient(cx, cy, rPx * 0.08, cx, cy, rPx);
+      g.addColorStop(0, rgbaInner);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    // Warm golden 3000K Bakery & Produce GI bleed
+    addPool(-9.2, -7.8, 5.2, 'rgba(255, 198, 128, 0.42)');
+    addPool(-8.8, 2.2, 5.0, 'rgba(255, 214, 152, 0.28)');
+    // Warm Deli glow
+    addPool(-0.2, -7.4, 4.4, 'rgba(255, 192, 145, 0.26)');
+    // Crisp icy 6200K Dairy Chiller light spill onto terrazzo!
+    addPool(8.8, -8.2, 4.8, 'rgba(182, 232, 255, 0.46)');
+    // Warm overhead pendant pools on all 5 Checkout Lanes
+    for (const lx of CHECKOUT_CONFIG.lanesX) {
+      addPool(lx, CHECKOUT_CONFIG.laneZ, 2.5, 'rgba(255, 216, 160, 0.30)');
+    }
+    // Crisp overhead aisle LED tube corridor pools
+    for (const ax of [-5.8, -2.0, 1.7, 5.5, 9.6]) {
+      addPool(ax, -0.5, 3.8, 'rgba(248, 250, 255, 0.20)');
+    }
+
+    // 3. Perimeter wall-floor junction soft ambient occlusion (2-layer penumbra)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(28, 22, 18, 0.38)';
+    ctx.lineWidth = 34;
+    ctx.filter = 'blur(14px)';
+    ctx.strokeRect(0, 0, size, size);
+    ctx.filter = 'blur(5px)';
+    ctx.strokeStyle = 'rgba(18, 14, 11, 0.52)';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(0, 0, size, size);
+    ctx.restore();
+
+    // 4. Multi-pass soft Contact AO directly under EVERY fixture collider (gondolas, checkouts, islands, chillers!)
+    const drawColliderShadow = (blurPx: number, padM: number, alpha: number) => {
+      ctx.save();
+      ctx.filter = `blur(${blurPx}px)`;
+      ctx.fillStyle = `rgba(18, 14, 11, ${alpha})`;
+      for (const box of WALK_COLLIDERS) {
+        const x0 = toX(box.minX - padM);
+        const y0 = toY(box.minZ - padM);
+        const w = toX(box.maxX + padM) - x0;
+        const h = toY(box.maxZ + padM) - y0;
+        ctx.fillRect(x0, y0, w, h);
+      }
+      ctx.restore();
+    };
+    drawColliderShadow(18, 0.24, 0.30); // Wide soft ambient bounce shadow
+    drawColliderShadow(6, 0.05, 0.52);  // Tight crisp plinth contact crevice shadow!
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.channel = 1; // Maps to unrepeated uv1 (0..1 across full 26m x 22m store!)
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
   }
 
   public dispose(): void {

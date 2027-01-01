@@ -508,6 +508,112 @@ export class SoundEngine {
     osc.stop(now + 0.12);
   }
 
+  /** 11. Dairy chiller magnetic rubber gasket pop + crisp cold air mist hiss! */
+  public playFridgeDoor(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || !this.whiteNoiseBuf) return;
+    const now = this.ctx.currentTime;
+
+    // Magnetic seal pop
+    const pop = this.ctx.createOscillator();
+    pop.type = 'sine';
+    pop.frequency.setValueAtTime(195, now);
+    pop.frequency.exponentialRampToValueAtTime(72, now + 0.09);
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime(0.14, now);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    pop.connect(pg).connect(this.sfxGain);
+    pop.start(now);
+    pop.stop(now + 0.12);
+
+    // Cold vapor air whoosh
+    const air = this.ctx.createBufferSource();
+    air.buffer = this.whiteNoiseBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1450, now + 0.04);
+    bp.frequency.exponentialRampToValueAtTime(2800, now + 0.45);
+    bp.Q.value = 1.6;
+    const ag = this.ctx.createGain();
+    ag.gain.setValueAtTime(0.001, now + 0.04);
+    ag.gain.linearRampToValueAtTime(0.11, now + 0.14);
+    ag.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+    air.connect(bp).connect(ag).connect(this.sfxGain);
+    air.start(now + 0.04);
+    air.stop(now + 0.58);
+  }
+
+  /** 12. Hanging produce scale spring bounce + crisp dual-tone digital weighing chime! */
+  public playScaleWeigh(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+
+    // Subtle mechanical spring ping
+    const sp = this.ctx.createOscillator();
+    sp.type = 'triangle';
+    sp.frequency.setValueAtTime(260, now);
+    sp.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+    sp.frequency.exponentialRampToValueAtTime(340, now + 0.18);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.09, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+    sp.connect(sg).connect(this.sfxGain);
+    sp.start(now);
+    sp.stop(now + 0.21);
+
+    // Crisp supermarket scale two-note confirmation chime
+    [1046.5, 1568.0].forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const t = now + 0.10 + idx * 0.075;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.09, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g).connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
+  /** 13. Speedrun countdown tick & triumphant victory arpeggio */
+  public playSpeedrunTick(urgent = false): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(urgent ? 1240 : 880, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(urgent ? 0.065 : 0.032, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc.connect(g).connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  public playSpeedrunWin(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const t = now + i * 0.07;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      osc.connect(g).connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    });
+  }
+
   public dispose(): void {
     this.setConveyorRunning(false);
     this.hvacNodes.forEach((n) => {

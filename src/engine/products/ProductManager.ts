@@ -54,12 +54,12 @@ export class ProductManager {
   }
 
   private buildSharedGeometries(): void {
-    // Crisp metric shelf containers with exact bottom-center pivot (min.y === 0) & unified flipY=false UVs
-    this.sharedGeos.set('tall_box', createPackagedBoxGeometry(0.175, 0.255, 0.072));
-    this.sharedGeos.set('compact_box', createPackagedBoxGeometry(0.138, 0.192, 0.074));
-    this.sharedGeos.set('carton', createPackagedBoxGeometry(0.092, 0.222, 0.092));
-    this.sharedGeos.set('tin_can', createPackagedCanGeometry(0.043, 0.122));
-    this.sharedGeos.set('soda_can', createPackagedCanGeometry(0.035, 0.132));
+    // Photorealistic sculpted packaging geometries with exact bottom-center pivot (min.y === 0) & unified flipY=false UVs!
+    this.sharedGeos.set('tall_box', createBeveledBoxGeometry(0.175, 0.255, 0.072, 0.005));
+    this.sharedGeos.set('compact_box', createBeveledBoxGeometry(0.138, 0.192, 0.074, 0.0045));
+    this.sharedGeos.set('carton', createGableCartonGeometry(0.088, 0.224, 0.088)); // Real pitched gable-top milk/juice carton + 3D cap!
+    this.sharedGeos.set('tin_can', createSculptedCanGeometry(0.043, 0.122, false)); // Ribbed steel tin can with rolled rim!
+    this.sharedGeos.set('soda_can', createSculptedCanGeometry(0.035, 0.134, true)); // Tapered aluminum neck + rolled chime rim!
 
     // Curved ergonomic container shells from Blender 5.3.1 containers_archetypes.glb (normalized min.y === 0!)
     const blenderMap: [ContainerArchetype, string][] = [
@@ -73,7 +73,7 @@ export class ProductManager {
       if (geo) {
         this.sharedGeos.set(arch, geo);
       } else {
-        this.sharedGeos.set(arch, createPackagedBoxGeometry(0.09, 0.19, 0.075));
+        this.sharedGeos.set(arch, createBeveledBoxGeometry(0.09, 0.19, 0.075, 0.004));
       }
     }
   }
@@ -595,6 +595,198 @@ export class ProductManager {
 }
 
 /**
+ * Beveled Retail Box with chamfered edges (catches realistic specular highlights!) & exact T_BOX UVs (flipY=false)
+ */
+function createBeveledBoxGeometry(w: number, h: number, d: number, bevel = 0.0045): THREE.BufferGeometry {
+  // Subtle tapered bevel profile extruded along Y so edges catch crisp soft rim highlights without harsh 90° CG corners
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const b = Math.min(bevel, hw * 0.25, hd * 0.25, h * 0.12);
+
+  // Build crisp 3-segment vertical box (chamfered top/bottom lips + front/back/side faces)
+  const geo = createPackagedBoxGeometry(w, h - b * 2, d);
+  geo.translate(0, b, 0);
+  const topCap = createPackagedBoxGeometry(w - b * 1.6, b, d - b * 1.6);
+  topCap.translate(0, h - b, 0);
+  const botCap = createPackagedBoxGeometry(w - b * 1.6, b, d - b * 1.6);
+
+  return mergeNormalizedGeos([botCap, geo, topCap]);
+}
+
+/**
+ * REAL Folded Gable-Top Milk & Juice Carton (0.088 x 0.224 x 0.088):
+ * - Rectangular carton base (y = 0 .. 0.74h) mapped cleanly to full T_BOX front/back/side artwork!
+ * - Folded pitched triangular gable roof (y = 0.74h .. 0.93h)
+ * - Crimped horizontal top heat-seal fin (y = 0.93h .. 1.00h)
+ * - Realistic 3D cylindrical plastic screw cap protruding from the front slanted roof shoulder!
+ */
+function createGableCartonGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
+  const bodyH = h * 0.73;
+  const roofH = h * 0.20;
+  const finH = h * 0.07;
+
+  // 1. Base body with crisp T_BOX artwork mapping
+  const body = createPackagedBoxGeometry(w, bodyH, d);
+
+  // 2. Pitched Gable Roof Wedge (trapezoid tapering front/back Z -> thin ridge along X!)
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const ridgeD = 0.0055;
+  const y0 = bodyH;
+  const y1 = bodyH + roofH;
+
+  const verts: number[] = [];
+  const uvs: number[] = [];
+  const pushTri = (
+    ax: number, ay: number, az: number, au: number, av: number,
+    bx: number, by: number, bz: number, bu: number, bv: number,
+    cx: number, cy: number, cz: number, cu: number, cv: number
+  ) => {
+    verts.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    uvs.push(au, av, bu, bv, cu, cv);
+  };
+  const pushQuad = (
+    p0: [number, number, number], p1: [number, number, number],
+    p2: [number, number, number], p3: [number, number, number],
+    u0: number, v0: number, u1: number, v1: number
+  ) => {
+    pushTri(p0[0], p0[1], p0[2], u0, v1, p1[0], p1[1], p1[2], u1, v1, p2[0], p2[1], p2[2], u1, v0);
+    pushTri(p0[0], p0[1], p0[2], u0, v1, p2[0], p2[1], p2[2], u1, v0, p3[0], p3[1], p3[2], u0, v0);
+  };
+
+  // Front pitched gable slope (+Z)
+  pushQuad([-hw, y0, hd], [hw, y0, hd], [hw, y1, ridgeD], [-hw, y1, ridgeD], 0.02, 0.79, 0.98, 0.98);
+  // Back pitched gable slope (-Z)
+  pushQuad([hw, y0, -hd], [-hw, y0, -hd], [-hw, y1, -ridgeD], [hw, y1, -ridgeD], 0.02, 0.79, 0.98, 0.98);
+  // Left & Right folded triangular end gussets (-X and +X)
+  pushQuad([-hw, y0, -hd], [-hw, y0, hd], [-hw, y1, ridgeD], [-hw, y1, -ridgeD], 0.84, 0.02, 0.98, 0.35);
+  pushQuad([hw, y0, hd], [hw, y0, -hd], [hw, y1, -ridgeD], [hw, y1, ridgeD], 0.84, 0.02, 0.98, 0.35);
+
+  const roofGeo = new THREE.BufferGeometry();
+  roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  roofGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  roofGeo.computeVertexNormals();
+
+  // 3. Crimped Top Seal Fin
+  const fin = new THREE.BoxGeometry(w, finH, ridgeD * 2.1);
+  fin.translate(0, y1 + finH * 0.5, 0);
+  remapBoxUvAll(fin, 0.12, 0.82, 0.88, 0.96);
+
+  // 4. Protruding Cylindrical Plastic Screw Cap on the front slanted roof!
+  const cap = new THREE.CylinderGeometry(w * 0.17, w * 0.18, 0.014, 12);
+  const slopeAng = Math.atan2(hd - ridgeD, roofH);
+  cap.rotateX(Math.PI * 0.5 - slopeAng);
+  cap.translate(w * 0.15, y0 + roofH * 0.46, hd * 0.56);
+  remapBoxUvAll(cap, 0.42, 0.84, 0.58, 0.94);
+
+  return mergeNormalizedGeos([body, roofGeo, fin, cap]);
+}
+
+/**
+ * REAL Sculpted Metal Beverage / Food Can with bottom-center pivot (y = 0..height) & exact T_WRAP UVs (flipY=false):
+ * - Soda can: sleek tapered aluminum shoulder, rolled top chime rim, recessed pull-tab top!
+ * - Food tin can: crisp rolled top & bottom metal bead rims!
+ */
+function createSculptedCanGeometry(radius: number, height: number, isSodaCan: boolean): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = isSodaCan
+    ? [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(radius * 0.82, 0.0),
+        new THREE.Vector2(radius * 0.96, height * 0.045),
+        new THREE.Vector2(radius, height * 0.09),
+        new THREE.Vector2(radius, height * 0.84),
+        new THREE.Vector2(radius * 0.84, height * 0.945),
+        new THREE.Vector2(radius * 0.88, height * 0.975),
+        new THREE.Vector2(radius * 0.86, height),
+        new THREE.Vector2(radius * 0.78, height * 0.985),
+        new THREE.Vector2(0.0, height * 0.985),
+      ]
+    : [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(radius * 0.98, 0.0),
+        new THREE.Vector2(radius * 1.03, height * 0.03),
+        new THREE.Vector2(radius, height * 0.055),
+        new THREE.Vector2(radius, height * 0.945),
+        new THREE.Vector2(radius * 1.03, height * 0.97),
+        new THREE.Vector2(radius * 0.98, height),
+        new THREE.Vector2(radius * 0.90, height * 0.985),
+        new THREE.Vector2(0.0, height * 0.985),
+      ];
+
+  const geo = new THREE.LatheGeometry(pts, 20);
+  geo.rotateY(-Math.PI / 2);
+
+  const pos = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  const yLabel0 = isSodaCan ? height * 0.08 : height * 0.06;
+  const yLabel1 = isSodaCan ? height * 0.84 : height * 0.94;
+
+  for (let i = 0; i < uv.count; i++) {
+    const py = pos.getY(i);
+    if (py >= yLabel1 || py <= yLabel0) {
+      // Metallic brushed aluminum/steel cap & chime rim zone in T_WRAP ORM atlas (high metalness!)
+      uv.setXY(i, 0.5, 0.07);
+    } else {
+      const u = uv.getX(i);
+      const vTopDown = 1.0 - Math.max(0, Math.min(1, (py - yLabel0) / Math.max(1e-4, yLabel1 - yLabel0)));
+      uv.setXY(i, u, 0.165 + vTopDown * 0.67);
+    }
+  }
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function remapBoxUvAll(geo: THREE.BufferGeometry, u0: number, v0: number, u1: number, v1: number): void {
+  const uv = geo.getAttribute('uv');
+  if (!uv) return;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+  }
+  uv.needsUpdate = true;
+}
+
+function mergeNormalizedGeos(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const nonIdx = parts.map((g) => {
+    const out = g.index ? g.toNonIndexed() : g.clone();
+    g.dispose();
+    if (!out.getAttribute('normal')) out.computeVertexNormals();
+    for (const k of Object.keys(out.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') out.deleteAttribute(k);
+    }
+    return out;
+  });
+  let totalVerts = 0;
+  for (const g of nonIdx) totalVerts += g.getAttribute('position').count;
+  const posArr = new Float32Array(totalVerts * 3);
+  const normArr = new Float32Array(totalVerts * 3);
+  const uvArr = new Float32Array(totalVerts * 2);
+  let off = 0;
+  for (const g of nonIdx) {
+    const p = g.getAttribute('position');
+    const n = g.getAttribute('normal');
+    const u = g.getAttribute('uv');
+    for (let i = 0; i < p.count; i++) {
+      posArr[(off + i) * 3 + 0] = p.getX(i);
+      posArr[(off + i) * 3 + 1] = p.getY(i);
+      posArr[(off + i) * 3 + 2] = p.getZ(i);
+      normArr[(off + i) * 3 + 0] = n.getX(i);
+      normArr[(off + i) * 3 + 1] = n.getY(i);
+      normArr[(off + i) * 3 + 2] = n.getZ(i);
+      uvArr[(off + i) * 2 + 0] = u ? u.getX(i) : 0.5;
+      uvArr[(off + i) * 2 + 1] = u ? u.getY(i) : 0.5;
+    }
+    off += p.count;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  return merged;
+}
+
+/**
  * Custom BoxGeometry with bottom-center pivot (y = 0..h) and exact T_BOX sub-panel UVs (flipY=false)
  */
 function createPackagedBoxGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
@@ -618,31 +810,6 @@ function createPackagedBoxGeometry(w: number, h: number, d: number): THREE.Buffe
     uv.setXY(base + 1, u1, v0);
     uv.setXY(base + 2, u0, v1);
     uv.setXY(base + 3, u1, v1);
-  }
-  uv.needsUpdate = true;
-  return geo;
-}
-
-/**
- * Custom CylinderGeometry with bottom-center pivot (y = 0..height) and exact T_WRAP UVs (flipY=false)
- */
-function createPackagedCanGeometry(radius: number, height: number): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(radius, radius, height, 18, 1, false);
-  geo.translate(0, height / 2, 0);
-  geo.rotateY(-Math.PI / 2);
-
-  const pos = geo.getAttribute('position');
-  const norm = geo.getAttribute('normal');
-  const uv = geo.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) {
-    const ny = Math.abs(norm.getY(i));
-    if (ny > 0.7) {
-      uv.setXY(i, 0.5, 0.07);
-    } else {
-      const u = uv.getX(i);
-      const vTopDown = 1.0 - Math.max(0, Math.min(1, pos.getY(i) / height));
-      uv.setXY(i, u, 0.165 + vTopDown * 0.67);
-    }
   }
   uv.needsUpdate = true;
   return geo;

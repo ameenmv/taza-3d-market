@@ -4,6 +4,7 @@ import {
   Volume2,
   VolumeX,
   Map as MapIcon,
+  MapPin,
   Sun,
   Sunset,
   Moon,
@@ -19,6 +20,11 @@ import {
   Info,
   ChefHat,
   ArrowRight,
+  Timer,
+  Check,
+  Trophy,
+  RotateCcw,
+  Mouse,
 } from 'lucide-react';
 import { SECTIONS, SECTION_BY_ID, type SectionId } from './data/blueprint';
 import { RECIPE_BUNDLES, SKU_BY_ID } from './data/catalog';
@@ -55,6 +61,7 @@ export const App: React.FC = () => {
   const cart = useMarketStore((s) => s.cart);
   const activeBundleId = useMarketStore((s) => s.activeBundleId);
   const autopilotRunning = useMarketStore((s) => s.autopilotRunning);
+  const speedrun = useMarketStore((s) => s.speedrun);
   const hoveredSkuId = useMarketStore((s) => s.hoveredSkuId);
   const cartDrawerOpen = useMarketStore((s) => s.cartDrawerOpen);
   const setCartDrawerOpen = useMarketStore((s) => s.setCartDrawerOpen);
@@ -65,6 +72,8 @@ export const App: React.FC = () => {
   const engineCb = useMarketStore((s) => s.engine);
 
   const [chefMenuOpen, setChefMenuOpen] = useState(false);
+  const [dollhouseChefOpen, setDollhouseChefOpen] = useState(false);
+  const [showDollhousePins, setShowDollhousePins] = useState(false);
 
   const isAr = lang === 'ar';
   const cur = isAr ? 'ج.م' : 'EGP';
@@ -135,6 +144,10 @@ export const App: React.FC = () => {
       ? 'جودة: خفيفة'
       : 'GFX: Low';
 
+  const showPinsLayer = blueprintOpen || (phase === 'dollhouse' && showDollhousePins);
+  const showSpeedrunHud =
+    phase === 'shopping' && !blueprintOpen && (speedrun.active || speedrun.won || speedrun.failed);
+
   return (
     <div className={`viewport-root ${lightingMood === 'night' ? 'night-theme' : ''}`}>
       {/* Isolated WebGL 2 Canvas Mount */}
@@ -154,8 +167,8 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* 3D Projected Department Pins (Dollhouse & Live CAD Blueprint Mode) */}
-      {(phase === 'dollhouse' || blueprintOpen) && (
+      {/* 3D Projected Department Pins (Always on in CAD Blueprint; Optional clean toggle on Dollhouse!) */}
+      {showPinsLayer && (
         <div className="pins-layer">
           {SECTIONS.map((sec) => (
             <button
@@ -271,7 +284,72 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* STAGE 1: DOLLHOUSE HERO OVERLAY */}
+      {/* V4 VIRAL CHALLENGE: LIVE 30-SECOND GROCERY SPEEDRUN HUD */}
+      {showSpeedrunHud && (
+        <div
+          className={`speedrun-hud ${
+            speedrun.won ? 'won' : speedrun.failed ? 'failed' : speedrun.timeLeft <= 8 ? 'urgent' : ''
+          }`}
+        >
+          <div className="speedrun-clock tabular">
+            {speedrun.won ? (
+              <>
+                <Trophy size={15} />
+                <span>{speedrun.elapsed.toFixed(1)}s</span>
+              </>
+            ) : speedrun.failed ? (
+              <>
+                <Timer size={15} />
+                <span>{isAr ? 'انتهى الوقت!' : "TIME'S UP"}</span>
+              </>
+            ) : (
+              <>
+                <Timer size={15} />
+                <span>{speedrun.timeLeft.toFixed(1)}s</span>
+              </>
+            )}
+          </div>
+
+          <div className="speedrun-chips">
+            {speedrun.targetSkuIds.map((skuId) => {
+              const sku = SKU_BY_ID[skuId];
+              if (!sku) return null;
+              const done = speedrun.collectedSkuIds.includes(skuId);
+              return (
+                <button
+                  key={skuId}
+                  className={`speedrun-chip ${done ? 'done' : ''}`}
+                  onClick={() => {
+                    if (!done) engineCb.goToSection?.(sku.sectionId);
+                  }}
+                  title={isAr ? 'اضغط للانتقال للقسم' : 'Click to jump to aisle'}
+                >
+                  {done ? <Check size={12} /> : <span className="speedrun-dot" />}
+                  <span>{isAr ? sku.nameAr.split(' ').slice(0, 2).join(' ') : sku.nameEn.split(' ').slice(0, 2).join(' ')}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="speedrun-actions">
+            {speedrun.failed && (
+              <button className="speedrun-retry" onClick={() => engineCb.startSpeedrun?.()}>
+                <RotateCcw size={12} />
+                <span>{isAr ? 'إعادة' : 'Retry'}</span>
+              </button>
+            )}
+            <button
+              className="speedrun-close"
+              onClick={() => engineCb.cancelSpeedrun?.()}
+              aria-label="Exit Speedrun"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STAGE 1: ULTRA-CLEAN DOLLHOUSE HERO OVERLAY (85%+ Unobstructed 3D Maquette!) */}
       {phase === 'dollhouse' && !blueprintOpen && (
         <>
           <section className="dollhouse-hero">
@@ -279,162 +357,231 @@ export const App: React.FC = () => {
               <Sparkles size={12} />
               <span>{isAr ? 'تجربة تسوق ثلاثية الأبعاد • 1,200+ منتج' : 'Interactive 3D Retail Flagship • 1,200+ Items'}</span>
             </div>
-          <h1 className="hero-title">
-            {isAr ? (
-              'سوبرماركت تقدر تدخله بنفسك'
-            ) : (
-              <>
-                A market you can <em>walk into</em>
-              </>
-            )}
-          </h1>
-          <p className="hero-sub">
-            {isAr
-              ? 'لف الماكيت المعماري، ادخل من الأبواب الزجاجية، اجمع سلتك وعدّي على الكاشير.'
-              : 'Orbit the architectural maquette, glide inside, curate your 3D basket & scan at checkout.'}
-          </p>
-          <div className="hero-cta-row">
-            <button className="btn-primary" onClick={() => engineCb.enterStore?.()}>
-              <span>{isAr ? 'ادخل المتجر' : 'Enter Store'}</span>
-              <ArrowRight size={16} />
-            </button>
-            <button className="btn-glass" onClick={() => engineCb.toggleBlueprint?.(true)}>
-              <MapIcon size={15} />
-              <span>{isAr ? 'عرض مخطط CAD' : 'Live CAD Plan'}</span>
-            </button>
-          </div>
-        </section>
-
-        {/* Upgrade #6: Chef's Recipe Auto-Shop Quick Dock */}
-        <aside className="recipe-dock">
-          <div className="recipe-dock-head">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-              <ChefHat size={14} color="#d8b878" />
-              {isAr ? 'جولة الشيف الأوتوماتيك' : "Chef's Auto-Shop Kits"}
-            </span>
-            <span className="discount-chip">-15%</span>
-          </div>
-          <div className="recipe-list">
-            {RECIPE_BUNDLES.map((b) => (
-              <button
-                key={b.id}
-                className="recipe-btn"
-                onClick={() => engineCb.runRecipeAutopilot?.(b.id)}
-              >
-                <span className="recipe-emoji">{b.emoji}</span>
-                <div>
-                  <div className="recipe-title">{isAr ? b.nameAr : b.nameEn}</div>
-                  <div className="recipe-tag">{isAr ? b.taglineAr : b.taglineEn}</div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </aside>
-      </>
-    )}
-
-    {/* UPGRADE #1: LIVE CAD BLUEPRINT FOOTER HUD */}
-    {blueprintOpen && (
-      <div className="blueprint-hud">
-        <div className="blueprint-meta">
-          <div className="blueprint-title">
-            {isAr
-              ? 'مخطط تازة المعماري الحي • ٢٦.٠م × ٢٢.٠م • مقياس ١:١٠٠'
-              : 'TAZA CAD ARCHITECTURAL PLAN • 26.0m × 22.0m • SCALE 1:100'}
-          </div>
-          <div className="blueprint-sub">
-            {isAr
-              ? 'اضغط على أي قسم مضيء في المخطط للانتقال مباشرة إليه'
-              : 'Click any illuminated department zone on the live 3D plan to dive straight in'}
-          </div>
-        </div>
-        <button className="btn-primary" style={{ padding: '9px 16px', fontSize: 12.5 }} onClick={() => engineCb.toggleBlueprint?.(false)}>
-          {isAr ? 'إغلاق المخطط [M]' : 'Exit Plan [M]'}
-        </button>
-      </div>
-    )}
-
-    {/* STAGE 3: IN-STORE BOTTOM CONTROLS */}
-    {phase === 'shopping' && !blueprintOpen && (
-      <>
-        <div className="hud-bottom-left">
-          {/* Section Prev / Next Pill */}
-          <div className="section-stepper">
-            <button className="step-btn" onClick={() => stepSection(-1)} aria-label="Previous section">
-              <ChevronLeft size={15} />
-            </button>
-            <span className="step-label">{isAr ? activeSecSpec.nameAr : activeSecSpec.nameEn}</span>
-            <button className="step-btn" onClick={() => stepSection(1)} aria-label="Next section">
-              <ChevronRight size={15} />
-            </button>
-          </div>
-
-          {/* Upgrade #2: Guided Rail <-> Free-Roam Walk Mode Toggle */}
-          <div className="nav-toggle">
-            <button
-              className={navMode === 'rail' ? 'active' : ''}
-              onClick={() => engineCb.setNavMode?.('rail')}
-            >
-              <Compass size={13} />
-              <span>{isAr ? 'جولة موجّهة' : 'Guided'}</span>
-            </button>
-            <button
-              className={navMode === 'walk' ? 'active' : ''}
-              onClick={() => engineCb.setNavMode?.('walk')}
-            >
-              <Footprints size={13} />
-              <span>{isAr ? 'مشي حر' : 'Walk [F]'}</span>
-            </button>
-          </div>
-
-          {/* Quick Inspect / Chef Bundle Popover Trigger */}
-          <button
-            className="util-pill"
-            onClick={() => setChefMenuOpen((v) => !v)}
-            title="Chef's Recipe Auto-Shop"
-          >
-            <ChefHat size={14} color="#d8b878" />
-            <span>{isAr ? 'باقات الشيف' : 'Chef Kits'}</span>
-          </button>
-
-          {navMode === 'walk' && (
-            <div className="walk-hint-pill">
+            <h1 className="hero-title">
+              {isAr ? (
+                'سوبرماركت تقدر تدخله بنفسك'
+              ) : (
+                <>
+                  A market you can <em>walk into</em>
+                </>
+              )}
+            </h1>
+            <p className="hero-sub">
               {isAr
-                ? 'WASD للمشي • اسحب للنظر • اضغط على الأرضية للانتقال'
-                : 'WASD move • Drag to look • Click floor to walk'}
+                ? 'لف الماكيت المعماري، ادخل من الأبواب الزجاجية، اجمع سلتك وعدّي على الكاشير.'
+                : 'Orbit the architectural maquette, glide inside, curate your 3D basket & scan at checkout.'}
+            </p>
+            <div className="hero-cta-row">
+              <button className="btn-primary" onClick={() => engineCb.enterStore?.()}>
+                <span>{isAr ? 'ادخل المتجر' : 'Enter Store'}</span>
+                <ArrowRight size={16} />
+              </button>
+              <button className="btn-glass" onClick={() => engineCb.toggleBlueprint?.(true)}>
+                <MapIcon size={15} />
+                <span>{isAr ? 'مخطط CAD' : 'Live CAD Plan'}</span>
+              </button>
+            </div>
+            <div className="hero-scroll-hint">
+              <Mouse size={12} />
+              <span>{isAr ? 'اسكرول أو اضغط للدخول المباشر' : 'Scroll down or zoom in to glide inside'}</span>
+            </div>
+          </section>
+
+          {/* Compact Bottom-Right Viral Quickbar (Keeps 3D Viewport Spotless!) */}
+          <div className="dollhouse-quickbar">
+            <button
+              className="util-pill speedrun-trigger"
+              onClick={() => {
+                setDollhouseChefOpen(false);
+                engineCb.startSpeedrun?.();
+              }}
+              title={isAr ? 'تحدي ٣٠ ثانية لتجميع ٤ منتجات' : '30-Second Grocery Speedrun Challenge'}
+            >
+              <Timer size={14} />
+              <span>{isAr ? 'تحدي 30ث' : '30s Speedrun'}</span>
+            </button>
+
+            <button
+              className={`util-pill ${dollhouseChefOpen ? 'active-gold' : ''}`}
+              onClick={() => setDollhouseChefOpen((v) => !v)}
+              title={isAr ? 'جولة الشيف الأوتوماتيك (-١٥٪)' : "Chef's Auto-Shop Kits (-15%)"}
+            >
+              <ChefHat size={14} color="#d8b878" />
+              <span>{isAr ? 'باقات الشيف' : 'Chef Kits'}</span>
+              <span className="discount-chip-mini">-15%</span>
+            </button>
+
+            <button
+              className={`util-pill ${showDollhousePins ? 'active-gold' : ''}`}
+              onClick={() => setShowDollhousePins((v) => !v)}
+              title={isAr ? 'إظهار دبابيس الأقسام' : 'Toggle 3D Department Pins'}
+            >
+              <MapPin size={14} />
+              <span>{isAr ? 'الأقسام' : 'Pins'}</span>
+            </button>
+          </div>
+
+          {/* Expandable Chef's Recipe Popover on Dollhouse */}
+          {dollhouseChefOpen && (
+            <aside className="recipe-dock recipe-dock-popover">
+              <div className="recipe-dock-head">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <ChefHat size={14} color="#d8b878" />
+                  {isAr ? 'جولة الشيف الأوتوماتيك' : "Chef's Auto-Shop Kits"}
+                </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <span className="discount-chip">-15%</span>
+                  <button
+                    className="icon-btn"
+                    style={{ width: 24, height: 24 }}
+                    onClick={() => setDollhouseChefOpen(false)}
+                    aria-label="Close Chef Kits"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              </div>
+              <div className="recipe-list">
+                {RECIPE_BUNDLES.map((b) => (
+                  <button
+                    key={b.id}
+                    className="recipe-btn"
+                    onClick={() => {
+                      setDollhouseChefOpen(false);
+                      engineCb.runRecipeAutopilot?.(b.id);
+                    }}
+                  >
+                    <span className="recipe-emoji">{b.emoji}</span>
+                    <div>
+                      <div className="recipe-title">{isAr ? b.nameAr : b.nameEn}</div>
+                      <div className="recipe-tag">{isAr ? b.taglineAr : b.taglineEn}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </aside>
+          )}
+        </>
+      )}
+
+      {/* UPGRADE #1: LIVE CAD BLUEPRINT FOOTER HUD */}
+      {blueprintOpen && (
+        <div className="blueprint-hud">
+          <div className="blueprint-meta">
+            <div className="blueprint-title">
+              {isAr
+                ? 'مخطط تازة المعماري الحي • ٢٦.٠م × ٢٢.٠م • مقياس ١:١٠٠'
+                : 'TAZA CAD ARCHITECTURAL PLAN • 26.0m × 22.0m • SCALE 1:100'}
+            </div>
+            <div className="blueprint-sub">
+              {isAr
+                ? 'اضغط على أي قسم مضيء في المخطط للانتقال مباشرة إليه'
+                : 'Click any illuminated department zone on the live 3D plan to dive straight in'}
+            </div>
+          </div>
+          <button
+            className="btn-primary"
+            style={{ padding: '9px 16px', fontSize: 12.5 }}
+            onClick={() => engineCb.toggleBlueprint?.(false)}
+          >
+            {isAr ? 'إغلاق المخطط [M]' : 'Exit Plan [M]'}
+          </button>
+        </div>
+      )}
+
+      {/* STAGE 3: IN-STORE BOTTOM CONTROLS */}
+      {phase === 'shopping' && !blueprintOpen && (
+        <>
+          <div className="hud-bottom-left">
+            {/* Section Prev / Next Pill */}
+            <div className="section-stepper">
+              <button className="step-btn" onClick={() => stepSection(-1)} aria-label="Previous section">
+                <ChevronLeft size={15} />
+              </button>
+              <span className="step-label">{isAr ? activeSecSpec.nameAr : activeSecSpec.nameEn}</span>
+              <button className="step-btn" onClick={() => stepSection(1)} aria-label="Next section">
+                <ChevronRight size={15} />
+              </button>
+            </div>
+
+            {/* Upgrade #2: Guided Rail <-> Free-Roam Walk Mode Toggle */}
+            <div className="nav-toggle">
+              <button
+                className={navMode === 'rail' ? 'active' : ''}
+                onClick={() => engineCb.setNavMode?.('rail')}
+              >
+                <Compass size={13} />
+                <span>{isAr ? 'جولة موجّهة' : 'Guided'}</span>
+              </button>
+              <button
+                className={navMode === 'walk' ? 'active' : ''}
+                onClick={() => engineCb.setNavMode?.('walk')}
+              >
+                <Footprints size={13} />
+                <span>{isAr ? 'مشي حر' : 'Walk [F]'}</span>
+              </button>
+            </div>
+
+            {/* Quick Inspect / Chef Bundle Popover Trigger */}
+            <button
+              className="util-pill"
+              onClick={() => setChefMenuOpen((v) => !v)}
+              title="Chef's Recipe Auto-Shop"
+            >
+              <ChefHat size={14} color="#d8b878" />
+              <span>{isAr ? 'باقات الشيف' : 'Chef Kits'}</span>
+            </button>
+
+            {/* Launch 30s Speedrun Anytime Inside Store */}
+            {!speedrun.active && (
+              <button
+                className="util-pill speedrun-trigger"
+                onClick={() => engineCb.startSpeedrun?.()}
+                title="30-Second Grocery Speedrun Challenge"
+              >
+                <Timer size={14} />
+                <span>{isAr ? 'تحدي 30ث' : '30s Run'}</span>
+              </button>
+            )}
+
+            {navMode === 'walk' && (
+              <div className="walk-hint-pill">
+                {isAr
+                  ? 'WASD للمشي • اسحب للنظر • اضغط على الأرضية للانتقال'
+                  : 'WASD move • Drag to look • Click floor to walk'}
+              </div>
+            )}
+          </div>
+
+          {/* Chef Kits Mini Popover in Shopping Mode */}
+          {chefMenuOpen && (
+            <div className="recipe-dock" style={{ bottom: 76, insetInlineStart: 22, insetInlineEnd: 'auto' }}>
+              <div className="recipe-dock-head">
+                <span>{isAr ? 'اختر باقة الشيف (-١٥٪)' : 'Launch Chef Auto-Shop (-15%)'}</span>
+                <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => setChefMenuOpen(false)}>
+                  <X size={13} />
+                </button>
+              </div>
+              <div className="recipe-list">
+                {RECIPE_BUNDLES.map((b) => (
+                  <button
+                    key={b.id}
+                    className="recipe-btn"
+                    onClick={() => {
+                      setChefMenuOpen(false);
+                      engineCb.runRecipeAutopilot?.(b.id);
+                    }}
+                  >
+                    <span className="recipe-emoji">{b.emoji}</span>
+                    <div>
+                      <div className="recipe-title">{isAr ? b.nameAr : b.nameEn}</div>
+                      <div className="recipe-tag">{isAr ? b.taglineAr : b.taglineEn}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
-        </div>
-
-        {/* Chef Kits Mini Popover in Shopping Mode */}
-        {chefMenuOpen && (
-          <div className="recipe-dock" style={{ bottom: 76, insetInlineStart: 22, insetInlineEnd: 'auto' }}>
-            <div className="recipe-dock-head">
-              <span>{isAr ? 'اختر باقة الشيف (-١٥٪)' : 'Launch Chef Auto-Shop (-15%)'}</span>
-              <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => setChefMenuOpen(false)}>
-                <X size={13} />
-              </button>
-            </div>
-            <div className="recipe-list">
-              {RECIPE_BUNDLES.map((b) => (
-                <button
-                  key={b.id}
-                  className="recipe-btn"
-                  onClick={() => {
-                    setChefMenuOpen(false);
-                    engineCb.runRecipeAutopilot?.(b.id);
-                  }}
-                >
-                  <span className="recipe-emoji">{b.emoji}</span>
-                  <div>
-                    <div className="recipe-title">{isAr ? b.nameAr : b.nameEn}</div>
-                    <div className="recipe-tag">{isAr ? b.taglineAr : b.taglineEn}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Bottom-Right Cart & Checkout CTA */}
         <div className="hud-bottom-right">

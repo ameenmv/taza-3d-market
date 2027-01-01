@@ -778,14 +778,16 @@ export function buildStoreWorld(
   B.addBox('sidewalk', 31.2, 0.08, 6.4, 0, -0.02, 14.0);
   B.addBox('basalt', 31.5, 0.10, 0.22, 0, -0.01, 17.25);
 
-  // Main 1024x1024 Honed Clearcoat Venetian Terrazzo Floor + Real-Time Planar Reflections!
+  // Main 1024x1024 Honed Clearcoat Venetian Terrazzo Floor + Baked GI LightMap + Real-Time Planar Reflections!
   const floorTex = LightingRig.createFloorTileTextures(maxAnisotropy);
-  disposables.push(floorTex.map, floorTex.roughnessMap, floorTex.normalMap);
+  disposables.push(floorTex.map, floorTex.roughnessMap, floorTex.normalMap, floorTex.lightMap);
   const floorMat = new THREE.MeshPhysicalMaterial({
     map: floorTex.map,
     roughnessMap: floorTex.roughnessMap,
     normalMap: floorTex.normalMap,
     normalScale: new THREE.Vector2(0.48, 0.48),
+    lightMap: floorTex.lightMap,
+    lightMapIntensity: 0.50,
     roughness: 0.92, // Driven by roughnessMap (~0.14..0.22 polished stone / 0.86 matte seams)
     metalness: 0.06,
     clearcoat: 0.78,
@@ -795,7 +797,10 @@ export function buildStoreWorld(
   planarReflector?.patchFloorMaterial(floorMat);
   disposables.push(floorMat);
 
-  const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(STORE.width, STORE.depth), floorMat);
+  const floorGeo = new THREE.PlaneGeometry(STORE.width, STORE.depth);
+  // Copy unrepeated 0..1 planar UVs to uv1 so floorTex.lightMap maps 1:1 across the full 26m x 22m store!
+  floorGeo.setAttribute('uv1', floorGeo.getAttribute('uv').clone());
+  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.position.set(0, 0.0, 0);
   floorMesh.receiveShadow = true;
@@ -1144,31 +1149,7 @@ export function buildStoreWorld(
     B.addCylinder('darkFrame', 0.08, 0.28, 0.24, 14, -8.6, 3.04, pz);
     B.addCylinder('warmLed', 0.07, 0.07, 0.07, 10, -8.6, 2.94, pz);
   }
-  // Properly suspended Hanging Produce Dial Scale connected to ceiling rod (ZERO floating silver pan!)
-  B.addCylinder('stainless', 0.009, 0.009, 0.96, 6, -8.6, 2.46, 2.45);
-  B.addCylinder('darkFrame', 0.14, 0.14, 0.055, 16, -8.6, 2.38, 2.45, Math.PI / 2);
-  B.addCylinder('shelfWhite', 0.115, 0.115, 0.062, 16, -8.6, 2.38, 2.45, Math.PI / 2);
-  for (const ang of [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]) {
-    B.addCylinder(
-      'stainless',
-      0.004,
-      0.004,
-      0.34,
-      4,
-      -8.6 + Math.cos(ang) * 0.09,
-      2.12,
-      2.45 + Math.sin(ang) * 0.09,
-      Math.sin(ang) * 0.28,
-      0,
-      -Math.cos(ang) * 0.28
-    );
-  }
-  const scaleObj = assets.cloneNode('hero_extras', 'ProduceScale');
-  if (scaleObj) {
-    scaleObj.position.set(-8.6, 1.94, 2.45);
-    scaleObj.scale.setScalar(1.25);
-    root.add(scaleObj);
-  }
+  // (Interactive Hanging Produce Weight Scale at [-8.6, 2.38, 2.45] is mounted dynamically by ViralMomentsRig!)
 
   // --- DEPT 2: ARTISAN BAKERY (Oak-Slat Wall + 2 Glowing Stone Ovens + Wicker Baskets + Front Pastry Counter!) ---
   // Vertical warm oak-slat feature wall behind Bakery
@@ -1283,6 +1264,8 @@ export function buildStoreWorld(
   B.addBox('brass', 6.40, 0.024, 0.08, 8.6, 2.47, doorFrontZ);
   B.addBox('darkFrame', 6.38, 0.065, 0.07, 8.6, 0.44, doorFrontZ);
   for (let b = 0; b < bayCount; b++) {
+    // Center bays #2 & #3 are real hinged animated doors with volumetric chill mist in ViralMomentsRig!
+    if (b === 2 || b === 3) continue;
     const bx = 8.6 - 3.15 + (b + 0.5) * bayW;
     // Single-pass frosted condensation-edge glass door pane
     B.addPlane('chillerGlass', bayW - 0.06, 1.92, bx, 1.44, doorFrontZ);
@@ -1546,12 +1529,14 @@ export function buildStoreWorld(
     B.addCylinder('darkFrame', 0.018, 0.018, 1.65, 8, lx, 1.72, cz + 0.55);
     B.addCylinder('brass', 0.032, 0.032, 0.06, 8, lx, 2.35, cz + 0.55);
 
-    // Queue PinTerminal & CheckoutChair for instancing
-    dummyObj.position.set(lx + 0.82, 0.0, cz + 0.25);
-    dummyObj.rotation.set(0, Math.PI * 0.55, 0);
-    dummyObj.scale.setScalar(1.0);
-    dummyObj.updateMatrix();
-    chairMats.push(dummyObj.matrix.clone());
+    // Queue CheckoutChair for non-hero lanes (Hero Lane #2 is staffed by our articulated TAZA Checkout Bot!)
+    if (!isHero) {
+      dummyObj.position.set(lx + 0.82, 0.0, cz + 0.25);
+      dummyObj.rotation.set(0, Math.PI * 0.55, 0);
+      dummyObj.scale.setScalar(1.0);
+      dummyObj.updateMatrix();
+      chairMats.push(dummyObj.matrix.clone());
+    }
 
     B.addPlane('floorAo', 1.85, 4.05, lx - 0.08, 0.004, cz, -Math.PI / 2);
 

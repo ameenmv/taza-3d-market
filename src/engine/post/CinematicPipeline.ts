@@ -131,12 +131,13 @@ export class CinematicPipeline {
     initialTier: QualityTier
   ) {
     this.tier = initialTier;
-    const dprCap = initialTier === 'high' ? 2.0 : initialTier === 'medium' ? 1.5 : 1.0;
+    const dprCap = initialTier === 'high' ? 1.5 : initialTier === 'medium' ? 1.15 : 1.0;
     const pr = Math.min(window.devicePixelRatio || 1, dprCap);
 
+    // Zero redundant 4x MSAA overhead on integrated GPUs; crisp 2x on High, 0 on Med!
     this.rt = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
-      samples: initialTier === 'high' ? 4 : 2,
+      samples: initialTier === 'high' ? 2 : 0,
     });
 
     this.composer = new EffectComposer(renderer, this.rt);
@@ -152,7 +153,7 @@ export class CinematicPipeline {
     };
     this.composer.addPass(renderPass);
 
-    // 2. Real-time N8AO Ground-Truth Ambient Occlusion (deep soft crevice & contact shadows!)
+    // 2. Real-time N8AO Ground-Truth Ambient Occlusion (active on GFX: High; GFX: Med uses 0ms Baked GI Lightmap!)
     this.n8aoPass = new N8AOPass(scene, camera, width, height);
     this.n8aoPass.autosetGamma = false;
     this.n8aoPass.configuration.gammaCorrection = false; // OutputPass handles toneMap + sRGB!
@@ -164,8 +165,8 @@ export class CinematicPipeline {
     this.n8aoPass.configuration.intensity = 2.65;
     this.composer.addPass(this.n8aoPass);
 
-    // 3. Selective HDR Emissive Bloom (luminanceThreshold > 1.0: LEDs, ovens, laser, POS, streetlamps!)
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.23, 0.46, 1.12);
+    // 3. Selective HDR Emissive Bloom (luminanceThreshold > 1.12: LEDs, ovens, laser, POS, streetlamps!)
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(Math.round(width * 0.5), Math.round(height * 0.5)), 0.22, 0.46, 1.12);
     this.composer.addPass(this.bloomPass);
 
     // 4. Linear -> ACESFilmic Tone Mapping -> sRGB conversion (once!)
@@ -183,23 +184,21 @@ export class CinematicPipeline {
     this.tier = tier;
     if (tier === 'high') {
       this.n8aoPass.enabled = true;
-      this.n8aoPass.setQualityMode('Medium'); // 16 AO samples + 8 denoise samples
+      this.n8aoPass.setQualityMode('Performance'); // Crisp fast N8AO at full-res -> ~3ms on Vega!
       this.n8aoPass.configuration.halfRes = false;
-      this.n8aoPass.configuration.intensity = 2.75;
+      this.n8aoPass.configuration.intensity = 2.65;
       this.bloomPass.enabled = true;
-      this.bloomPass.strength = 0.23;
-      this.bloomPass.radius = 0.48;
+      this.bloomPass.strength = 0.22;
+      this.bloomPass.radius = 0.46;
       this.bloomPass.threshold = 1.12;
       this.gradePass.enabled = true;
     } else if (tier === 'medium') {
-      this.n8aoPass.enabled = true;
-      this.n8aoPass.setQualityMode('Performance'); // 8 AO samples + 4 denoise samples at halfRes = 60fps on Vega!
-      this.n8aoPass.configuration.halfRes = true;
-      this.n8aoPass.configuration.intensity = 2.55;
+      // Silky 60–120 FPS on laptops & mobile: relies on 0ms Cycles-style Baked GI Floor Lightmap + Bloom + ARRI Grade!
+      this.n8aoPass.enabled = false;
       this.bloomPass.enabled = true;
-      this.bloomPass.strength = 0.21;
-      this.bloomPass.radius = 0.44;
-      this.bloomPass.threshold = 1.15;
+      this.bloomPass.strength = 0.20;
+      this.bloomPass.radius = 0.42;
+      this.bloomPass.threshold = 1.16;
       this.gradePass.enabled = true;
     } else {
       // Low tier bypasses composer directly in SupermarketEngine for weak/software GPUs

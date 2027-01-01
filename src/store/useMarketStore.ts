@@ -21,6 +21,16 @@ export interface CheckoutLiveState {
   lastScannedName: string;
 }
 
+export interface SpeedrunState {
+  active: boolean;
+  won: boolean;
+  failed: boolean;
+  timeLeft: number;
+  elapsed: number;
+  targetSkuIds: string[];
+  collectedSkuIds: string[];
+}
+
 export interface EngineCallbacks {
   enterStore?: () => void;
   returnToDollhouse?: () => void;
@@ -38,7 +48,21 @@ export interface EngineCallbacks {
   resetAndShopAgain?: () => void;
   runRecipeAutopilot?: (bundleId: string) => void;
   cancelAutopilot?: () => void;
+  startSpeedrun?: () => void;
+  cancelSpeedrun?: () => void;
 }
+
+export const SPEEDRUN_TARGETS = ['prod_avocado', 'bak_croissant', 'dairy_milk', 'drk_sparkling'];
+
+const INITIAL_SPEEDRUN: SpeedrunState = {
+  active: false,
+  won: false,
+  failed: false,
+  timeLeft: 30,
+  elapsed: 0,
+  targetSkuIds: SPEEDRUN_TARGETS,
+  collectedSkuIds: [],
+};
 
 interface MarketState {
   phase: AppPhase;
@@ -58,6 +82,8 @@ interface MarketState {
   inspectedSkuId: string | null;
   cartDrawerOpen: boolean;
   checkoutLive: CheckoutLiveState;
+  speedrun: SpeedrunState;
+  customerHandle: string;
   fps: number;
   drawCalls: number;
   engine: EngineCallbacks;
@@ -81,6 +107,9 @@ interface MarketState {
   setInspectedSkuId: (id: string | null) => void;
   setCartDrawerOpen: (open: boolean) => void;
   setCheckoutLive: (partial: Partial<CheckoutLiveState>) => void;
+  setSpeedrun: (partial: Partial<SpeedrunState>) => void;
+  resetSpeedrun: () => void;
+  setCustomerHandle: (handle: string) => void;
   setTelemetry: (fps: number, drawCalls: number) => void;
 }
 
@@ -107,6 +136,8 @@ export const useMarketStore = create<MarketState>((set) => ({
     liveTotal: 0,
     lastScannedName: '',
   },
+  speedrun: { ...INITIAL_SPEEDRUN },
+  customerHandle: '',
   fps: 60,
   drawCalls: 0,
   engine: {},
@@ -146,6 +177,10 @@ export const useMarketStore = create<MarketState>((set) => ({
   setCartDrawerOpen: (cartDrawerOpen) => set({ cartDrawerOpen }),
   setCheckoutLive: (partial) =>
     set((s) => ({ checkoutLive: { ...s.checkoutLive, ...partial } })),
+  setSpeedrun: (partial) =>
+    set((s) => ({ speedrun: { ...s.speedrun, ...partial } })),
+  resetSpeedrun: () => set({ speedrun: { ...INITIAL_SPEEDRUN } }),
+  setCustomerHandle: (customerHandle) => set({ customerHandle }),
   setTelemetry: (fps, drawCalls) => set({ fps, drawCalls }),
 }));
 

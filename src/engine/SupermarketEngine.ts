@@ -17,6 +17,7 @@ import {
 import { RECIPE_BUNDLES, SKU_BY_ID, type ProductSku } from '../data/catalog';
 import {
   computeCartSummary,
+  SPEEDRUN_TARGETS,
   useMarketStore,
   type Language,
   type LightingMood,
@@ -35,6 +36,7 @@ import { ProductManager, type PlacedItemMeta } from './products/ProductManager';
 import { PlanarFloorReflector } from './world/PlanarFloorReflector';
 import { buildSkyAndStreetscape, type StreetscapeHandles } from './world/SkyAndStreetscape';
 import { buildStoreWorld, type StoreHandles } from './world/StoreBuilder';
+import { ViralMomentsRig } from './world/ViralMomentsRig';
 
 export interface ProjectedTooltipData {
   visible: boolean;
@@ -58,7 +60,7 @@ export interface EngineDomHooks {
 /**
  * Decoupled Vanilla Three.js (r188) + GSAP (3.15) Supermarket 3D Engine
  * Zero React inside the 60fps loop; strictly uses THREE.Timer, PCFShadowMap, ACESFilmicToneMapping,
- * N8AO Real-Time Ground-Truth AO, Selective HDR Bloom, ARRI Color Grade, and Planar Terrazzo Reflections.
+ * Baked GI Floor Lightmap, N8AO, Selective HDR Bloom, ARRI Grade, Planar Reflections, and Viral Moments Rig.
  */
 export class SupermarketEngine {
   public readonly renderer: THREE.WebGLRenderer;
@@ -79,6 +81,7 @@ export class SupermarketEngine {
   private packagingAtlas!: PackagingAtlasBundle;
   private storeWorld!: StoreHandles;
   private streetscape!: StreetscapeHandles;
+  private viralRig!: ViralMomentsRig;
   private products!: ProductManager;
   private basket!: BasketController;
   private blueprint!: BlueprintOverlay;
@@ -87,10 +90,14 @@ export class SupermarketEngine {
   private unsubStore: (() => void) | null = null;
   private lastSceneDrawCalls = 0;
 
-  // Cinematic shader tween proxies
+  // Cinematic shader tween proxies & scroll-to-dive accumulator
   private chromaProxy = { value: 0.00055 };
   private focusBlurProxy = { value: 0.0 };
   private reducedMotion = false;
+  private scrollDiveAccum = 0;
+  private speedrunLastWholeSec = 30;
+  private speedrunClockLeft = 30;
+  private speedrunClockElapsed = 0;
 
   // Walk mode floor click-to-walk reticle + damped inertia
   private walkReticle!: THREE.Mesh;
@@ -138,7 +145,7 @@ export class SupermarketEngine {
   private fpsAccum = 0;
   private lowFpsWindows = 0;
   private autoDowngrades = 0;
-  private currentDprCap = 1.5;
+  private currentDprCap = 1.15;
   private hasInitialTelemetry = false;
 
   // Scratch vectors (0 per-frame heap allocations!)
@@ -157,10 +164,11 @@ export class SupermarketEngine {
     gsap.ticker.lagSmoothing(0);
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Auto-detect GPU tier (defaults to 'medium' on integrated Vega / Iris for locked 60fps)
+    // Auto-detect GPU tier (capped DPR 1.15 on Med for silky 60–120fps on integrated laptops & mobile!)
     const initialTier = detectInitialQualityTier();
     useMarketStore.getState().setQualityTier(initialTier);
-    this.currentDprCap = initialTier === 'high' ? 2.0 : initialTier === 'medium' ? 1.5 : 1.0;
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    this.currentDprCap = initialTier === 'high' ? 1.5 : initialTier === 'medium' ? (isCoarse ? 1.0 : 1.15) : 1.0;
 
     const w = container.clientWidth || window.innerWidth;
     const h = Math.max(1, container.clientHeight || window.innerHeight);
@@ -200,12 +208,12 @@ export class SupermarketEngine {
     this.controls.target.set(...DOLLHOUSE_CAMERA.target);
     this.controls.update();
 
-    // Real-time planar clearcoat terrazzo reflector (active on Med & High!)
-    this.planarReflector = new PlanarFloorReflector(initialTier === 'high' ? 512 : 384);
-    this.planarReflector.setResolution(initialTier === 'high' ? 512 : 384, initialTier === 'high' ? 1 : 2);
+    // Real-time planar clearcoat terrazzo reflector (320px/every 3rd frame on Med = <0.5ms amortized!)
+    this.planarReflector = new PlanarFloorReflector(initialTier === 'high' ? 512 : 320);
+    this.planarReflector.setResolution(initialTier === 'high' ? 512 : 320, initialTier === 'high' ? 1 : 3);
     this.planarReflector.setEnabled(initialTier !== 'low');
 
-    // Full Awwwards Cinematic Post-Processing Pipeline (N8AO + Selective HDR Bloom + ACES + ARRI Grade)
+    // Full Awwwards Cinematic Post-Processing Pipeline (Baked GI + Bloom + ARRI on Med; + N8AO on High)
     this.pipeline = new CinematicPipeline(this.renderer, this.scene, this.camera, w, h, initialTier);
     this.pipeline.setInteriorProfile(false);
 
@@ -230,7 +238,7 @@ export class SupermarketEngine {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.packagingAtlas = buildPackagingAtlases(maxAniso);
 
-    // 4. Assemble Tier A Luxury Flagship Store + Real-Time Planar Terrazzo Floor
+    // 4. Assemble Tier A Luxury Flagship Store + Baked GI Terrazzo Floor
     store.setLoading(80, 'Constructing Milanese flagship architecture...');
     this.storeWorld = buildStoreWorld(this.assets, this.canvasRegistry, maxAniso, this.planarReflector);
     this.scene.add(this.storeWorld.root);
@@ -239,7 +247,11 @@ export class SupermarketEngine {
     this.streetscape = buildSkyAndStreetscape();
     this.scene.add(this.streetscape.root);
 
-    // 5. Stock 1,200+ Instanced Products + Blender Hero Produce, Bakery & Deli Displays
+    // 4c. Mount V4 Viral Living World Rig (Hinged Dairy Doors + Mist, Hanging Produce Scale, Cars, Steam, Checkout Bot!)
+    this.viralRig = new ViralMomentsRig(this.scene, this.assets, this.sound);
+    this.scene.add(this.viralRig.root);
+
+    // 5. Stock 1,200+ Instanced Sculpted Products (Gable-Top Cartons, Tapered Cans, Blender Hero Displays!)
     store.setLoading(88, 'Stocking 8 departments with 1,200+ 3D products...');
     this.products = new ProductManager(this.assets, this.packagingAtlas);
     this.scene.add(this.products.root);
@@ -274,7 +286,7 @@ export class SupermarketEngine {
     this.planarReflector.setEnabled(wasPlanar);
 
     // 10. Pre-warm GPU shader pipelines (zero stutter on frame 1!)
-    store.setLoading(96, 'Pre-compiling WebGL 2 shaders & N8AO...');
+    store.setLoading(96, 'Pre-compiling WebGL 2 shaders...');
     this.lighting.requestShadowUpdate();
     await this.renderer.compileAsync(this.scene, this.camera);
 
@@ -303,6 +315,8 @@ export class SupermarketEngine {
       resetAndShopAgain: () => this.resetAndShopAgain(),
       runRecipeAutopilot: (bundleId) => this.runRecipeAutopilot(bundleId),
       cancelAutopilot: () => this.cancelAutopilot(),
+      startSpeedrun: () => this.startSpeedrun(),
+      cancelSpeedrun: () => this.cancelSpeedrun(),
     });
 
     // Expose read/debug hook for Visual QA automation
@@ -547,6 +561,9 @@ export class SupermarketEngine {
 
     const store = useMarketStore.getState();
     this.exitBlueprintVisuals();
+    this.viralRig?.closeAllDairyDoors();
+    store.resetSpeedrun();
+    this.scrollDiveAccum = 0;
     store.setNavMode('rail');
     this.walkReticle.visible = false;
     this.basket.setEquipped(false, true);
@@ -621,6 +638,10 @@ export class SupermarketEngine {
     this.lighting.focusSectionLight(sectionId);
     this.sound.playUiSwitch(true);
 
+    if (sectionId !== 'dairy') {
+      this.viralRig?.closeAllDairyDoors();
+    }
+
     // Find open-corridor waypoint path via BFS (zero gondola clipping!)
     const startNode = this.findNearestWaypointId(this.camera.position);
     const graphPts = findWaypointPath(startNode, sec.waypointNode).map((p) => new THREE.Vector3(...p));
@@ -661,6 +682,10 @@ export class SupermarketEngine {
           this.liveLookTarget.copy(endLook);
           this.currentWaypointId = sec.waypointNode;
           this.syncWalkOrientationFromCamera();
+          // WOW #1: Hinged Dairy glass door swings open with swirling volumetric cold chill mist!
+          if (sectionId === 'dairy') {
+            this.viralRig?.openDairyDoorForWorldX(8.8, true);
+          }
           resolve();
         },
       });
@@ -714,6 +739,7 @@ export class SupermarketEngine {
     this.storeWorld.root.visible = true;
     this.products.root.visible = true;
     if (this.streetscape) this.streetscape.root.visible = true;
+    if (this.viralRig) this.viralRig.root.visible = true;
     useMarketStore.getState().setBlueprintOpen(false);
   }
 
@@ -742,6 +768,7 @@ export class SupermarketEngine {
       this.storeWorld.root.visible = false;
       this.products.root.visible = false;
       this.streetscape.root.visible = false;
+      if (this.viralRig) this.viralRig.root.visible = false;
       this.animateFocusBlur(0.0, 0.25);
       this.basket.setEquipped(false, false);
       this.walkReticle.visible = false;
@@ -953,20 +980,114 @@ export class SupermarketEngine {
   }
 
   // =========================================================================
-  // CART & PRODUCT PICKING ACTIONS
+  // CART & PRODUCT PICKING ACTIONS (with WOW #1 Dairy Door & WOW #2 Produce Scale!)
   // =========================================================================
   public addItemBySkuId(skuId: string, fromWorldPos?: THREE.Vector3): void {
     const sku = SKU_BY_ID[skuId];
     if (!sku) return;
-    useMarketStore.getState().addCartItem(skuId);
+    const store = useMarketStore.getState();
+    store.addCartItem(skuId);
     const origin = fromWorldPos ?? this.products.getRepresentativeWorldPos(skuId);
-    this.basket.tossProductIntoBasket(sku, origin);
+
+    // WOW #1: Picking any Dairy item swings open the nearest frosted chiller door with cold mist!
+    if (sku.sectionId === 'dairy') {
+      this.viralRig?.openDairyDoorForWorldX(origin.x, true);
+    }
+
+    // WOW #2: Picking any Fresh Produce item weighs it LIVE on the hanging produce scale first!
+    if (
+      sku.sectionId === 'produce' &&
+      !store.autopilotRunning &&
+      store.phase === 'shopping' &&
+      this.viralRig
+    ) {
+      const tempFruit = this.products.createSingleProductMesh(sku, 1.0);
+      this.viralRig.weighProduceAndRelease(tempFruit, origin, sku, store.lang === 'ar', (launchPos) => {
+        this.basket.tossProductIntoBasket(sku, launchPos);
+      });
+    } else {
+      this.basket.tossProductIntoBasket(sku, origin);
+    }
+
+    // Check 30-Second Grocery Speedrun progress!
+    if (store.speedrun.active && !store.speedrun.won && !store.speedrun.failed) {
+      if (
+        store.speedrun.targetSkuIds.includes(skuId) &&
+        !store.speedrun.collectedSkuIds.includes(skuId)
+      ) {
+        const nextCollected = [...store.speedrun.collectedSkuIds, skuId];
+        const allDone = store.speedrun.targetSkuIds.every((id) => nextCollected.includes(id));
+        if (allDone) {
+          store.setSpeedrun({
+            active: false,
+            won: true,
+            timeLeft: this.speedrunClockLeft,
+            elapsed: this.speedrunClockElapsed,
+            collectedSkuIds: nextCollected,
+          });
+          this.sound.playSpeedrunWin();
+          setTimeout(() => {
+            if (useMarketStore.getState().phase === 'shopping') {
+              this.startCheckout();
+            }
+          }, 950);
+        } else {
+          store.setSpeedrun({ collectedSkuIds: nextCollected });
+          this.sound.playUiSwitch(true);
+        }
+      }
+    }
   }
 
   public removeOneFromCart(skuId: string): void {
     useMarketStore.getState().removeCartItem(skuId);
     this.basket.removeOneItem(skuId);
     this.sound.playUiSwitch(false);
+  }
+
+  // =========================================================================
+  // V4 VIRAL MINI-GAME: 30-SECOND GROCERY SPEEDRUN CHALLENGE!
+  // =========================================================================
+  public async startSpeedrun(): Promise<void> {
+    this.sound.unlock();
+    this.cancelAutopilot();
+    this.stopCheckoutPlayback();
+    this.basket.clearAllItems();
+
+    const store = useMarketStore.getState();
+    store.clearCart();
+    this.speedrunLastWholeSec = 30;
+    this.speedrunClockLeft = 30;
+    this.speedrunClockElapsed = 0;
+    store.setSpeedrun({
+      active: false,
+      won: false,
+      failed: false,
+      timeLeft: 30,
+      elapsed: 0,
+      targetSkuIds: [...SPEEDRUN_TARGETS],
+      collectedSkuIds: [],
+    });
+
+    if (store.phase === 'dollhouse') {
+      await this.enterStore('produce', true);
+    } else if (store.phase !== 'shopping') {
+      store.setPhase('shopping');
+      this.basket.setEquipped(true, true);
+      await this.goToSection('produce', 0.65);
+    } else {
+      await this.goToSection('produce', 0.55);
+    }
+
+    this.speedrunClockLeft = 30;
+    this.speedrunClockElapsed = 0;
+    this.speedrunLastWholeSec = 30;
+    useMarketStore.getState().setSpeedrun({ active: true, timeLeft: 30, elapsed: 0 });
+    this.sound.playSpeedrunTick(false);
+  }
+
+  public cancelSpeedrun(): void {
+    useMarketStore.getState().resetSpeedrun();
   }
 
   // =========================================================================
@@ -979,6 +1100,7 @@ export class SupermarketEngine {
     this.autopilotAbort = false;
 
     const store = useMarketStore.getState();
+    store.resetSpeedrun();
     store.setActiveBundle(bundleId);
     store.setAutopilotRunning(true);
 
@@ -1022,6 +1144,7 @@ export class SupermarketEngine {
     if (summary.itemCount === 0) return;
 
     this.cancelAutopilot();
+    this.viralRig?.closeAllDairyDoors();
     if (store.blueprintOpen) {
       this.exitBlueprintVisuals();
     }
@@ -1187,7 +1310,7 @@ export class SupermarketEngine {
         t0 + 0.30
       );
 
-      // EXACT SCAN BEAT: Red laser flash + 2720 Hz BEEP + Live 3D POS redraw + Zustand live counter!
+      // EXACT SCAN BEAT: Red laser flash + 2720 Hz BEEP + Bot Nod + Live 3D POS redraw!
       tl.call(
         () => {
           const lang = useMarketStore.getState().lang;
@@ -1197,6 +1320,7 @@ export class SupermarketEngine {
 
           this.sound.playScannerBeep();
           this.lighting.flashScannerAt(CHECKOUT_CONFIG.scannerPos);
+          this.viralRig?.botReactToScan();
           this.pulseChroma(0.0014, 0.24);
           this.storeWorld.laserRig.uniforms.uScanPulse.value = 1.0;
           gsap.to(this.storeWorld.laserRig.uniforms.uScanPulse, {
@@ -1273,6 +1397,7 @@ export class SupermarketEngine {
 
   private finishCheckoutToReceipt(): void {
     this.stopCheckoutPlayback();
+    this.viralRig?.botCelebrateCheckout();
     const store = useMarketStore.getState();
     const summary = computeCartSummary(store.cart, store.activeBundleId);
     const items = summary.entries.map((e) => ({
@@ -1311,6 +1436,7 @@ export class SupermarketEngine {
     this.animateFocusBlur(0.0, 0.55);
     this.basket.clearAllItems();
     useMarketStore.getState().clearCart();
+    useMarketStore.getState().resetSpeedrun();
     useMarketStore.getState().setPhase('shopping');
     this.sound.setAmbienceActive(true, false);
     this.basket.setEquipped(true, true);
@@ -1349,14 +1475,15 @@ export class SupermarketEngine {
 
   public setQualityTier(tier: QualityTier): void {
     useMarketStore.getState().setQualityTier(tier);
-    this.currentDprCap = tier === 'high' ? 2.0 : tier === 'medium' ? 1.5 : 1.0;
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    this.currentDprCap = tier === 'high' ? 1.5 : tier === 'medium' ? (isCoarse ? 1.0 : 1.15) : 1.0;
     const pr = Math.min(window.devicePixelRatio || 1, this.currentDprCap);
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.renderer.setPixelRatio(pr);
     this.pipeline.applyQuality(tier);
     this.pipeline.setSize(w, h, pr);
-    this.planarReflector.setResolution(tier === 'high' ? 512 : 384, tier === 'high' ? 1 : 2);
+    this.planarReflector.setResolution(tier === 'high' ? 512 : 320, tier === 'high' ? 1 : 3);
     this.planarReflector.setEnabled(tier !== 'low');
     this.lighting.setQuality(tier);
   }
@@ -1373,12 +1500,38 @@ export class SupermarketEngine {
     const el = this.renderer.domElement;
     el.addEventListener('pointermove', this.onPointerMove);
     el.addEventListener('pointerdown', this.onPointerDown);
+    el.addEventListener('wheel', this.onWheel, { passive: true });
     window.addEventListener('pointerup', this.onPointerUp);
     el.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('resize', this.onResize);
   }
+
+  /** WOW #4: Smooth Scroll-to-Dive entry from the Dollhouse maquette straight through the sliding doors */
+  private onWheel = (e: WheelEvent) => {
+    const store = useMarketStore.getState();
+    if (store.phase !== 'dollhouse' || store.blueprintOpen) return;
+
+    // 1. Zooming all the way in close to the storefront glides straight through the doors!
+    if (e.deltaY < -8) {
+      const camDist = this.camera.position.distanceTo(this.controls.target);
+      if (camDist < 17.0) {
+        this.scrollDiveAccum = 0;
+        this.enterStore('produce');
+        return;
+      }
+    }
+
+    // 2. Deliberate scroll-down gesture (~3-4 notches) launches the FPV doorway dive!
+    if (e.deltaY > 0) {
+      this.scrollDiveAccum += Math.min(e.deltaY, 150);
+      if (this.scrollDiveAccum >= 340) {
+        this.scrollDiveAccum = 0;
+        this.enterStore('produce');
+      }
+    }
+  };
 
   private onPointerMove = (e: PointerEvent) => {
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1574,14 +1727,43 @@ export class SupermarketEngine {
       this.streetscape.update(elapsed);
     }
 
-    // 2. Update Shaders, Basket Sway & Blueprint Beacon
+    // 2. Update Shaders, Viral Living Systems, Basket Sway & Blueprint Beacon
     this.products.update(elapsed);
+    this.viralRig?.update(dt, elapsed);
+    if (this.scrollDiveAccum > 0) {
+      this.scrollDiveAccum = Math.max(0, this.scrollDiveAccum - dt * 240);
+    }
     this.storeWorld.laserRig.uniforms.uTime.value = elapsed;
     if (this.checkoutBeltRunning) {
       this.storeWorld.conveyorUniforms.uBeltOffset.value += dt * 4.8;
     }
     this.basket.update(dt, this.pointerNx, this.pointerNy, walkBob);
     this.blueprint.update(elapsed, this.camera.position);
+
+    // 2b. Step 30-Second Grocery Speedrun Countdown (smooth local clock, 10Hz React sync)
+    if (store.speedrun.active && !store.speedrun.won && !store.speedrun.failed && store.phase === 'shopping') {
+      this.speedrunClockLeft = Math.max(0, this.speedrunClockLeft - dt);
+      this.speedrunClockElapsed = Math.min(30, this.speedrunClockElapsed + dt);
+      const whole = Math.ceil(this.speedrunClockLeft);
+      if (whole < this.speedrunLastWholeSec && whole > 0) {
+        this.speedrunLastWholeSec = whole;
+        if (whole <= 10) this.sound.playSpeedrunTick(whole <= 5);
+      }
+      if (this.speedrunClockLeft <= 0) {
+        store.setSpeedrun({
+          active: false,
+          failed: true,
+          timeLeft: 0,
+          elapsed: 30,
+        });
+        this.sound.playUiSwitch(false);
+      } else if (Math.floor(this.speedrunClockLeft * 10) !== Math.floor(store.speedrun.timeLeft * 10)) {
+        store.setSpeedrun({
+          timeLeft: this.speedrunClockLeft,
+          elapsed: this.speedrunClockElapsed,
+        });
+      }
+    }
 
     // 3. Throttled Dirty-Flag Raycast (max 1/frame, zero allocations!)
     if (this.pointerDirty && !this.isDraggingLook) {
@@ -1769,6 +1951,7 @@ export class SupermarketEngine {
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this.onPointerMove);
     el.removeEventListener('pointerdown', this.onPointerDown);
+    el.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('pointerup', this.onPointerUp);
     el.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('keydown', this.onKeyDown);
@@ -1780,6 +1963,7 @@ export class SupermarketEngine {
     this.blueprint?.dispose();
     this.basket?.dispose();
     this.products?.dispose();
+    this.viralRig?.dispose();
     this.streetscape?.dispose();
     this.storeWorld?.dispose();
     this.packagingAtlas?.dispose();
