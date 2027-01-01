@@ -8,6 +8,7 @@ import { createFresnelGlassMaterial } from '../shaders/supermarketShaders';
 
 interface AnimatedCar {
   group: THREE.Group;
+  wheels: THREE.Object3D[];
   speed: number;
   dir: 1 | -1;
 }
@@ -84,7 +85,7 @@ export class ViralMomentsRig {
 
     this.buildInteractiveDairyDoors();
     this.buildInteractiveProduceScale(assets);
-    this.buildBoulevardTraffic();
+    this.buildBoulevardTraffic(assets);
     this.buildBakeryAndDeliLife(assets);
     this.buildCheckoutBot();
   }
@@ -515,88 +516,127 @@ export class ViralMomentsRig {
   }
 
   // =========================================================================
-  // WOW #3A: STYLIZED MILANESE BOULEVARD TRAFFIC (4 Batched European Cars — 16 draw calls total!)
+  // WOW #3A: REAL CC0 3D CAR MODELS ON MILANESE BOULEVARD (Kenney Car Kit CC0 GLBs!)
   // =========================================================================
-  private buildBoulevardTraffic(): void {
-    const bodyColors = [0x6e1422, 0xc7bfb2, 0x1d293a, 0x262422];
-    const matGlass = new THREE.MeshStandardMaterial({ color: 0x121821, roughness: 0.14, metalness: 0.85 });
-    const matWheel = new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.78 });
+  private buildBoulevardTraffic(assets: HeroAssetLibrary): void {
     const matHeadlight = new THREE.MeshStandardMaterial({
       color: 0xfff8e6,
-      emissive: 0xffe8b5,
-      emissiveIntensity: 2.35, // Soft selective bloom through Checkout glass!
-      roughness: 0.1,
+      emissive: 0xffe4a8,
+      emissiveIntensity: 2.4, // Soft selective bloom through Checkout glass!
+      roughness: 0.12,
     });
     const matTaillight = new THREE.MeshStandardMaterial({
       color: 0xff2a3a,
       emissive: 0xff1c2d,
-      emissiveIntensity: 2.1,
-      roughness: 0.1,
+      emissiveIntensity: 2.15,
+      roughness: 0.12,
     });
-    this.disposables.push(matGlass, matWheel, matHeadlight, matTaillight);
 
-    const lowerGeo = new THREE.BoxGeometry(3.85, 0.62, 1.72);
-    lowerGeo.translate(0, 0.56, 0);
-    const cabinGeo = new THREE.BoxGeometry(2.05, 0.54, 1.52);
+    // Soft radial oval under-car asphalt contact shadow (0 extra passes!)
+    const shadowTex = createCarShadowTexture();
+    const matShadow = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    });
+    const shadowGeo = new THREE.PlaneGeometry(2.35, 4.45);
+    shadowGeo.rotateX(-Math.PI / 2);
+    this.disposables.push(matHeadlight, matTaillight, shadowTex, matShadow, shadowGeo);
 
-    // Pre-merge all 4 wheels into 1 single BufferGeometry per car (-12 draw calls!)
-    const wheelParts: THREE.BufferGeometry[] = [];
-    for (const wx of [-1.22, 1.22]) {
-      for (const wz of [-0.82, 0.82]) {
-        const w = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
-        w.rotateX(Math.PI / 2);
-        w.translate(wx, 0.32, wz);
-        wheelParts.push(w);
-      }
-    }
-    const mergedWheelsGeo = mergeGeometries(wheelParts, false)!;
-    wheelParts.forEach((g) => g.dispose());
-
-    // Pre-merge headlight pair & taillight pair into 1 BufferGeometry each (-8 draw calls!)
-    const hlParts: THREE.BufferGeometry[] = [];
-    const tlParts: THREE.BufferGeometry[] = [];
-    for (const lz of [-0.56, 0.56]) {
-      const h = new THREE.BoxGeometry(0.08, 0.14, 0.32);
-      h.translate(1.94, 0.62, lz);
-      hlParts.push(h);
-      const t = new THREE.BoxGeometry(0.08, 0.14, 0.32);
-      t.translate(-1.94, 0.64, lz);
-      tlParts.push(t);
-    }
-    const mergedHlGeo = mergeGeometries(hlParts, false)!;
-    const mergedTlGeo = mergeGeometries(tlParts, false)!;
-    hlParts.forEach((g) => g.dispose());
-    tlParts.forEach((g) => g.dispose());
-    this.disposables.push(lowerGeo, cabinGeo, mergedWheelsGeo, mergedHlGeo, mergedTlGeo);
-
-    const laneSpecs: { x: number; z: number; dir: 1 | -1; speed: number; col: number }[] = [
-      { x: -18, z: 20.4, dir: 1, speed: 5.4, col: bodyColors[0] },
-      { x: 16, z: 20.4, dir: 1, speed: 5.4, col: bodyColors[1] },
-      { x: 24, z: 24.8, dir: -1, speed: 6.2, col: bodyColors[2] },
-      { x: -10, z: 24.8, dir: -1, speed: 6.2, col: bodyColors[3] },
+    // 5 distinct CC0 3D vehicles cruising both lanes of the Milanese avenue outside the storefront!
+    const laneSpecs: {
+      node: string;
+      x: number;
+      z: number;
+      dir: 1 | -1;
+      speed: number;
+      scale: number;
+      tint?: number;
+    }[] = [
+      { node: 'CarSedanSports', x: -16, z: 20.1, dir: 1, speed: 5.8, scale: 1.44 },
+      { node: 'CarSuvLuxury', x: 10, z: 20.1, dir: 1, speed: 5.8, scale: 1.42 },
+      { node: 'CarHatchback', x: 24, z: 24.8, dir: -1, speed: 6.4, scale: 1.44 },
+      { node: 'CarSedan', x: -4, z: 24.8, dir: -1, speed: 6.4, scale: 1.44 },
+      { node: 'CarDelivery', x: -32, z: 20.1, dir: 1, speed: 5.8, scale: 1.38 },
     ];
 
+    let sharedCarPaintMat: THREE.MeshPhysicalMaterial | null = null;
+
     laneSpecs.forEach((s) => {
-      const matBody = new THREE.MeshStandardMaterial({
-        color: s.col,
-        roughness: 0.24,
-        metalness: 0.62,
+      const carModel = assets.cloneNode('street_cars', s.node);
+      if (!carModel) return;
+
+      const wheels: THREE.Object3D[] = [];
+      carModel.traverse((obj) => {
+        if (obj.name.toLowerCase().includes('wheel')) {
+          wheels.push(obj);
+        }
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          const origMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial | undefined;
+          if (!sharedCarPaintMat && origMat) {
+            sharedCarPaintMat = new THREE.MeshPhysicalMaterial({
+              map: origMat.map ?? null,
+              color: 0xffffff,
+              roughness: 0.28,
+              metalness: 0.18,
+              clearcoat: 0.88,
+              clearcoatRoughness: 0.14,
+              reflectivity: 0.9,
+              envMapIntensity: 1.15,
+            });
+            this.disposables.push(sharedCarPaintMat);
+          }
+          if (sharedCarPaintMat) {
+            mesh.material = sharedCarPaintMat;
+          }
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+        }
       });
-      this.disposables.push(matBody);
 
       const g = new THREE.Group();
-      const lower = new THREE.Mesh(lowerGeo, matBody);
-      const cabin = new THREE.Mesh(cabinGeo, matGlass);
-      cabin.position.set(-0.18, 1.08, 0);
-      const wheels = new THREE.Mesh(mergedWheelsGeo, matWheel);
-      const headlights = new THREE.Mesh(mergedHlGeo, matHeadlight);
-      const taillights = new THREE.Mesh(mergedTlGeo, matTaillight);
+      carModel.scale.setScalar(s.scale);
+      carModel.updateMatrixWorld(true);
+      const carBox = new THREE.Box3().setFromObject(carModel);
+      const halfW = (carBox.max.x - carBox.min.x) * 0.5;
+      const frontZ = carBox.max.z;
+      const rearZ = carBox.min.z;
 
-      g.add(lower, cabin, wheels, headlights, taillights);
-      if (s.dir === -1) g.rotation.y = Math.PI;
+      // Ground contact shadow right beneath tires
+      const shadowMesh = new THREE.Mesh(shadowGeo, matShadow);
+      shadowMesh.position.set(0, 0.015, 0);
+      shadowMesh.scale.set((halfW * 2.3) / 2.35, 1, ((frontZ - rearZ) * 1.14) / 4.45);
+      shadowMesh.renderOrder = 2;
+
+      // Crisp HDR headlight & ruby taillight lenses flush with each car's actual bumper corners!
+      const lampX = Math.max(0.45, halfW * 0.68);
+      const hlParts: THREE.BufferGeometry[] = [];
+      const tlParts: THREE.BufferGeometry[] = [];
+      for (const sx of [-lampX, lampX]) {
+        const hl = new THREE.BoxGeometry(0.24, 0.11, 0.06);
+        hl.translate(sx, 0.58, frontZ - 0.03);
+        hlParts.push(hl);
+        const tl = new THREE.BoxGeometry(0.26, 0.11, 0.06);
+        tl.translate(sx, 0.64, rearZ + 0.03);
+        tlParts.push(tl);
+      }
+      const hlGeo = mergeGeometries(hlParts, false)!;
+      const tlGeo = mergeGeometries(tlParts, false)!;
+      hlParts.forEach((p) => p.dispose());
+      tlParts.forEach((p) => p.dispose());
+      this.disposables.push(hlGeo, tlGeo);
+
+      const headlights = new THREE.Mesh(hlGeo, matHeadlight);
+      const taillights = new THREE.Mesh(tlGeo, matTaillight);
+
+      g.add(shadowMesh, carModel, headlights, taillights);
+      // Kenney Car Kit forward axis is +Z -> rotate +PI/2 for +X lane, -PI/2 for -X lane!
+      g.rotation.y = s.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
       g.position.set(s.x, -0.04, s.z);
       this.streetTrafficGroup.add(g);
-      this.cars.push({ group: g, speed: s.speed, dir: s.dir });
+      this.cars.push({ group: g, wheels, speed: s.speed, dir: s.dir });
     });
   }
 
@@ -869,11 +909,15 @@ export class ViralMomentsRig {
     this.chillMistUniforms.uTime.value = elapsed;
     this.steamUniforms.uTime.value = elapsed;
 
-    // 1. Glide Milanese boulevard cars smoothly along both avenue lanes
+    // 1. Glide CC0 3D Milanese boulevard cars smoothly along both avenue lanes + spin all 4 real wheels!
     for (const c of this.cars) {
       c.group.position.x += c.dir * c.speed * dt;
-      if (c.dir === 1 && c.group.position.x > 40) c.group.position.x = -40;
-      else if (c.dir === -1 && c.group.position.x < -40) c.group.position.x = 40;
+      if (c.dir === 1 && c.group.position.x > 42) c.group.position.x = -42;
+      else if (c.dir === -1 && c.group.position.x < -42) c.group.position.x = 42;
+      const wheelSpin = (c.speed / 0.43) * dt;
+      for (const w of c.wheels) {
+        w.rotation.x += wheelSpin;
+      }
     }
 
     // 2. Slowly rotate Deli rotisserie chickens on horizontal skewer
@@ -906,6 +950,31 @@ export class ViralMomentsRig {
     this.activeScaleMeshes = [];
     this.disposables.forEach((d) => d.dispose());
   }
+}
+
+function createCarShadowTexture(): THREE.CanvasTexture {
+  const w = 128;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(1, h / w);
+  const grad = ctx.createRadialGradient(0, 0, w * 0.14, 0, 0, w * 0.48);
+  grad.addColorStop(0, 'rgba(6, 7, 10, 0.82)');
+  grad.addColorStop(0.62, 'rgba(6, 7, 10, 0.44)');
+  grad.addColorStop(1, 'rgba(6, 7, 10, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, w * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function createScaleDialTexture(): THREE.CanvasTexture {

@@ -111,9 +111,9 @@
   1. **Hinged Dairy Cooler Doors + Volumetric Cold Chill Mist** (GLSL FBM vapor shader + magnetic seal & cold air hiss SFX).
   2. **Interactive Hanging Produce Weight Scale** (spring-damped pan drop, spinning red dial needle, chime SFX, live `WEIGHED` ticket sprite).
   3. **Articulated TAZA Checkout Bot Cashier** (blinking champagne LED visor eyes, nods & flashes emerald on every `2720 Hz` barcode beep, celebrates on receipt print).
-  4. **Living Store & Milanese Boulevard** (4 batched cars with glowing HDR headlights/taillights outside curtain-wall glass, rising warm bakery/deli steam plumes, backlit 2600K rotisserie grill with 3 turning roast chickens).
+  4. **Living Store & Milanese Boulevard** (5 CC0 Kenney Car Kit 3D vehicles — `sedan-sports`, `suv-luxury`, `hatchback-sports`, `sedan`, `delivery` — with clearcoat paint, spinning 3D wheels & HDR headlights/taillights outside curtain-wall glass, rising warm bakery/deli steam plumes, and a backlit 2600K rotisserie grill with 3 turning roast chickens).
   5. **30-Second Grocery Speedrun + 9:16 Story Share Card** (4-item timed challenge with live checklist HUD, personalized `@handle`, 3D mouse-tilt thermal receipt, and `1080×1920` luxury obsidian Story PNG export).
-- **Sculpted Photorealistic Packaging & 1,200+ Instanced Products:** Procedural **folded Gable-Top milk/juice cartons** with 3D screw caps, **tapered gleaming aluminum soda cans** with rolled rims, **ribbed tin cans**, and **beveled retail boxes** paired with 40-SKU high-DPI `Canvas2D + ORM` atlases and 9 Khronos-validated Meshopt Blender hero bundles (`~302 KB` total).
+- **Sculpted Photorealistic Packaging & 1,200+ Instanced Products:** Procedural **folded Gable-Top milk/juice cartons** with 3D screw caps, **tapered gleaming aluminum soda cans** with rolled rims, **ribbed tin cans**, and **beveled retail boxes** paired with 40-SKU high-DPI `Canvas2D + ORM` atlases and 10 Khronos-validated Meshopt GLB bundles (`~382 KB` total).
 - **Hybrid Navigation, Scroll-to-Dive & Procedural Web Audio Foley:** Scroll-down / zoom-in doorway dive from the Dollhouse, zero-clip BFS waypoint rail navigation across 8 departments, **Free-Roam First-Person + Click-to-Walk Mode (`[F]`)**, **Chef's Auto-Shop Autopilot (`-15%`)**, and a zero-dependency **14-SFX Web Audio API** foley synthesizer.
 
 ---
@@ -126,9 +126,9 @@ Profiled directly on real integrated hardware (**AMD Radeon Vega 11 Graphics**, 
 | :--- | :---: | :---: |
 | **Interior Aisle GPU Frame Time** *(Baked Floor GI + Planar Reflector + Bloom + ARRI Grade)* | **2.85 – 3.15 ms (~318 – 351 FPS headroom)** | **Locked 60 FPS (`< 16.67 ms`)** |
 | **Exterior Dollhouse GPU Frame Time** *(Full cutaway + streetscape + traffic)* | **4.60 – 6.21 ms (~161 – 217 FPS headroom)** | **Locked 60 FPS (`< 16.67 ms`)** |
-| **Scene Draw Calls** *(Bakery / Deli / Dairy / Beverages / Checkout / CAD)* | `64` / `77` / `82` / `89` / `112` / `12` | `< 120` |
+| **Scene Draw Calls** *(Bakery / Deli / Dairy / Beverages / Checkout / CAD)* | `64` / `77` / `82` / `89` / `119` / `12` | `< 125` |
 | **Baked Floor GI + Contact AO LightMap** *(`1024×1024`, `uv1`)* | **0.00 ms / frame** | Zero extra pass |
-| **Total 3D GLB Payload** *(9 Meshopt + WebP Blender bundles)* | **~302 KB** | `< 1 MB` |
+| **Total 3D GLB Payload** *(10 Meshopt + WebP bundles incl. 5 CC0 street cars)* | **~382 KB** | `< 1 MB` |
 | **Static Geometry Merging & Product Instancing** | `StaticBatcher` + `InstancedMesh` | Zero per-frame allocations |
 
 ---

@@ -11,7 +11,8 @@ export type HeroBundleName =
   | 'kraft_bags'
   | 'street_trees'
   | 'containers_archetypes'
-  | 'hero_extras';
+  | 'hero_extras'
+  | 'street_cars';
 
 const ALL_BUNDLES: HeroBundleName[] = [
   'shopping_basket',
@@ -23,10 +24,11 @@ const ALL_BUNDLES: HeroBundleName[] = [
   'street_trees',
   'containers_archetypes',
   'hero_extras',
+  'street_cars',
 ];
 
 /**
- * Loads all 9 Meshopt-compressed Blender 5.3.1 GLB hero bundles in parallel (~153 KB total!)
+ * Loads all 10 Meshopt-compressed GLB hero bundles in parallel (~382 KB total!)
  * with clean node extraction and cloning helpers.
  */
 export class HeroAssetLibrary {
